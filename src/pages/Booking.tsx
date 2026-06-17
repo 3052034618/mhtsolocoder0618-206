@@ -154,6 +154,23 @@ export default function Booking() {
     if (!canSubmit || !id || !currentUser || !selectedSlot) return;
     setSubmitting(true);
     try {
+      let recurringId: string | undefined;
+
+      if (recurringEnabled) {
+        const d = new Date(selectedDate);
+        const recurringData = await api.recurring.create({
+          ownerId: currentUser.id,
+          groomerId: id,
+          petId: selectedPetId,
+          serviceIds: selectedServiceIds,
+          frequencyWeeks: recurringWeeks,
+          dayOfWeek: d.getDay(),
+          timeSlot: selectedSlot.startTime,
+          startDate: selectedDate
+        });
+        recurringId = recurringData.id;
+      }
+
       const orderData: any = {
         ownerId: currentUser.id,
         groomerId: id,
@@ -161,17 +178,9 @@ export default function Booking() {
         serviceIds: selectedServiceIds,
         totalPrice,
         scheduledDate: selectedDate,
-        scheduledTime: selectedSlot.startTime
+        scheduledTime: selectedSlot.startTime,
+        recurringId
       };
-
-      if (recurringEnabled) {
-        const d = new Date(selectedDate);
-        orderData.recurring = {
-          frequencyWeeks: recurringWeeks,
-          dayOfWeek: d.getDay(),
-          timeSlot: selectedSlot.startTime
-        };
-      }
 
       const result = await api.orders.create(orderData);
       navigate(`/orders/${result.id}`);

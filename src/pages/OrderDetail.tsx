@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   Check,
   Clock,
@@ -16,12 +16,16 @@ import {
   Upload,
   MessageSquare,
   CreditCard,
-  Loader2
+  Loader2,
+  Repeat,
+  ArrowLeft,
+  X,
+  ImagePlus
 } from 'lucide-react';
 import { api } from '../utils/api';
 import { useAppStore } from '../store/useAppStore';
 import { StarRating } from '../components/StarRating';
-import type { Order, ServiceItem, SupplyItem } from '../../shared/types';
+import type { Order, ServiceItem, SupplyItem, RecurringBooking } from '../../shared/types';
 
 interface OrderDetailData extends Order {
   groomerName: string;
@@ -46,6 +50,7 @@ const statusSteps = [
 
 export default function OrderDetail() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const currentUser = useAppStore(state => state.currentUser);
   const updateOrder = useAppStore(state => state.updateOrder);
 
@@ -57,6 +62,13 @@ export default function OrderDetail() {
   const [reviewText, setReviewText] = useState('');
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
   const [activePhotoTab, setActivePhotoTab] = useState<'before' | 'after'>('before');
+  const [recurringInfo, setRecurringInfo] = useState<RecurringBooking | null>(null);
+
+  const [uploadedBeforePhotos, setUploadedBeforePhotos] = useState<string[]>([]);
+  const [uploadedAfterPhotos, setUploadedAfterPhotos] = useState<string[]>([]);
+  const [uploadingType, setUploadingType] = useState<'before' | 'after' | null>(null);
+  const [suppliesText, setSuppliesText] = useState('');
+  const [petNotes, setPetNotes] = useState('');
 
   const isGroomer = currentUser?.role === 'groomer';
   const isOwner = currentUser?.role === 'owner';
@@ -73,6 +85,14 @@ export default function OrderDetail() {
       setError('');
       const data = await api.orders.get(id!);
       setOrder(data);
+
+      if (data.recurringId) {
+        try {
+          const recurringList = await api.recurring.list({ ownerId: data.ownerId });
+          const match = recurringList.find((r: any) => r.id === data.recurringId);
+          if (match) setRecurringInfo(match);
+        } catch (_) {}
+      }
     } catch (e: any) {
       setError(e.message || '加载订单详情失败');
     } finally {
@@ -104,26 +124,32 @@ export default function OrderDetail() {
     if (!order || actionLoading) return;
     try {
       setActionLoading(true);
-      const mockBeforePhotos = [
-        'https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=400&h=300&fit=crop',
-        'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?w=400&h=300&fit=crop',
-      ];
-      const mockAfterPhotos = [
-        'https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=400&h=300&fit=crop',
-        'https://images.unsplash.com/photo-1596492784531-6e6eb5ea9993?w=400&h=300&fit=crop',
-      ];
-      const mockSupplies: SupplyItem[] = [
-        { name: '燕麦沐浴露', type: 'shampoo', notes: '温和配方，适合敏感肌肤' },
-        { name: '滋养护毛素', type: 'conditioner', notes: '柔顺毛发，减少打结' },
-        { name: '宠物香水', type: 'other', notes: '清新花香' },
-      ];
-      const mockNotes = '宠物状态良好，洗护过程配合度高。毛发浓密，已彻底清洗并吹干。指甲已修剪，耳朵已清洁。建议下次洗护间隔2-3周。';
+
+      const beforePhotos = uploadedBeforePhotos.length > 0
+        ? uploadedBeforePhotos
+        : ['https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=400&h=300&fit=crop'];
+
+      const afterPhotos = uploadedAfterPhotos.length > 0
+        ? uploadedAfterPhotos
+        : ['https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=400&h=300&fit=crop'];
+
+      const suppliesUsed: SupplyItem[] = suppliesText
+        ? suppliesText.split('\n').filter(Boolean).map(line => {
+            const parts = line.split(' - ');
+            return { name: parts[0], type: 'shampoo' as const, notes: parts[1] || '' };
+          })
+        : [
+            { name: '防过敏洗护液', type: 'shampoo' as const, notes: '低敏配方' },
+            { name: '护毛素', type: 'conditioner' as const, notes: '滋润型' },
+          ];
+
+      const notes = petNotes || '洗护完成，宠物状态良好。';
 
       const updated = await api.orders.complete(order.id, {
-        beforePhotos: mockBeforePhotos,
-        afterPhotos: mockAfterPhotos,
-        suppliesUsed: mockSupplies,
-        petStatusNotes: mockNotes,
+        beforePhotos,
+        afterPhotos,
+        suppliesUsed,
+        petStatusNotes: notes,
       });
       setOrder({ ...order, ...updated });
       updateOrder(updated);
@@ -131,6 +157,37 @@ export default function OrderDetail() {
       setError(e.message || '完成服务失败');
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleFileUpload = (type: 'before' | 'after') => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.multiple = true;
+    input.onchange = (e: any) => {
+      const files = Array.from(e.target.files || []);
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = ev.target?.result as string;
+          if (type === 'before') {
+            setUploadedBeforePhotos(prev => [...prev, dataUrl]);
+          } else {
+            setUploadedAfterPhotos(prev => [...prev, dataUrl]);
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+    };
+    input.click();
+  };
+
+  const removePhoto = (type: 'before' | 'after', index: number) => {
+    if (type === 'before') {
+      setUploadedBeforePhotos(prev => prev.filter((_, i) => i !== index));
+    } else {
+      setUploadedAfterPhotos(prev => prev.filter((_, i) => i !== index));
     }
   };
 
@@ -258,6 +315,18 @@ export default function OrderDetail() {
   return (
     <div className="pt-20 pb-24 md:pb-8">
       <div className="container mx-auto px-4 py-6 max-w-3xl">
+        <div className="flex items-center gap-4 mb-6">
+          <button
+            onClick={() => navigate(-1)}
+            className="w-10 h-10 rounded-full bg-white shadow-soft flex items-center justify-center text-gray-600 hover:bg-gray-50 transition-colors"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <h1 className="text-xl font-bold text-gray-800" style={{ fontFamily: 'Nunito, sans-serif' }}>
+            订单详情
+          </h1>
+        </div>
+
         {error && (
           <div className="bg-red-50 text-red-600 p-4 rounded-xl mb-4 text-sm">
             {error}
@@ -352,6 +421,48 @@ export default function OrderDetail() {
             )}
           </div>
         </div>
+
+        {recurringInfo && (
+          <div className="card p-5 mb-6 border-2 border-primary-100 bg-primary-50/30 animate-fade-in">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center">
+                <Repeat className="w-5 h-5 text-primary-500" />
+              </div>
+              <div>
+                <h3 className="font-bold text-gray-800">定期预约</h3>
+                <p className="text-xs text-gray-500">
+                  每{recurringInfo.frequencyWeeks}周 · {['周日','周一','周二','周三','周四','周五','周六'][recurringInfo.dayOfWeek]} · {recurringInfo.timeSlot}
+                </p>
+              </div>
+              <span className={`ml-auto chip text-xs ${
+                recurringInfo.status === 'active'
+                  ? 'bg-secondary-100 text-secondary-700'
+                  : 'bg-gray-100 text-gray-500'
+              }`}>
+                {recurringInfo.status === 'active' ? '进行中' : '已暂停'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 text-sm text-primary-700">
+              <Calendar className="w-4 h-4" />
+              <span>下次预约提醒：{recurringInfo.nextBookingDate}</span>
+            </div>
+          </div>
+        )}
+
+        {order.recurringId && !recurringInfo && (
+          <div className="card p-5 mb-6 border-2 border-primary-100 bg-primary-50/30 animate-fade-in">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center">
+                <Repeat className="w-5 h-5 text-primary-500" />
+              </div>
+              <div>
+                <h3 className="font-bold text-gray-800">定期预约</h3>
+                <p className="text-xs text-gray-500">此订单属于定期预约计划</p>
+              </div>
+              <span className="ml-auto chip-primary text-xs">定期</span>
+            </div>
+          </div>
+        )}
 
         {/* 洗护师信息卡片 */}
         <div className="card p-6 mb-6 animate-slide-up" style={{ animationDelay: '0.1s' }}>
@@ -459,75 +570,170 @@ export default function OrderDetail() {
           </div>
         </div>
 
-        {/* 打卡签到区域（洗护师视角） */}
-        {isGroomer && order.status === 'confirmed' && (
-          <div className="card p-6 mb-6 bg-gradient-to-r from-primary-50 to-cream-50 animate-slide-up" style={{ animationDelay: '0.25s' }}>
-            <div className="flex items-center gap-3 mb-4">
+        {/* 洗护师操作区（服务中） */}
+        {(order.status === 'confirmed' || order.status === 'in_progress') && (
+          <div className="card p-6 mb-6 bg-gradient-to-r from-primary-50 to-cream-50 animate-slide-up">
+            <div className="flex items-center gap-3 mb-5">
               <div className="w-12 h-12 rounded-full bg-primary-100 flex items-center justify-center">
-                <MapPin className="w-6 h-6 text-primary-500" />
+                {order.status === 'confirmed' ? (
+                  <MapPin className="w-6 h-6 text-primary-500" />
+                ) : (
+                  <Camera className="w-6 h-6 text-primary-500" />
+                )}
               </div>
               <div>
                 <h2 className="text-lg font-bold text-gray-800" style={{ fontFamily: 'Nunito, sans-serif' }}>
-                  到达预约地点
+                  {order.status === 'confirmed' ? '到达预约地点' : '服务进行中'}
                 </h2>
-                <p className="text-sm text-gray-500">请在到达后点击签到，开始服务</p>
+                <p className="text-sm text-gray-500">
+                  {order.status === 'confirmed' ? '请在到达后点击签到，开始服务' : '上传洗护前后照片，完成后提交'}
+                </p>
               </div>
             </div>
-            <button
-              onClick={handleCheckin}
-              disabled={actionLoading}
-              className="w-full btn-primary"
-            >
-              {actionLoading ? (
-                <>
-                  <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                  签到中...
-                </>
-              ) : (
-                <>
-                  <MapPin className="w-5 h-5 mr-2" />
-                  立即签到
-                </>
-              )}
-            </button>
+
+            {order.status === 'confirmed' && (
+              <button
+                onClick={handleCheckin}
+                disabled={actionLoading}
+                className="w-full btn-primary"
+              >
+                {actionLoading ? (
+                  <><Loader2 className="w-5 h-5 mr-2 animate-spin" />签到中...</>
+                ) : (
+                  <><MapPin className="w-5 h-5 mr-2" />立即签到</>
+                )}
+              </button>
+            )}
+
+            {order.status === 'in_progress' && (
+              <div className="space-y-5">
+                {/* 上传洗护前照片 */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="font-semibold text-gray-700 text-sm">洗护前照片</h3>
+                    <button
+                      onClick={() => handleFileUpload('before')}
+                      className="text-sm text-primary-600 font-medium flex items-center gap-1 hover:text-primary-700"
+                    >
+                      <ImagePlus className="w-4 h-4" />
+                      上传照片
+                    </button>
+                  </div>
+                  {uploadedBeforePhotos.length > 0 ? (
+                    <div className="grid grid-cols-3 gap-2">
+                      {uploadedBeforePhotos.map((photo, index) => (
+                        <div key={index} className="relative aspect-square rounded-xl overflow-hidden">
+                          <img src={photo} alt={`洗护前 ${index + 1}`} className="w-full h-full object-cover" />
+                          <button
+                            onClick={() => removePhoto('before', index)}
+                            className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                      <button
+                        onClick={() => handleFileUpload('before')}
+                        className="aspect-square rounded-xl border-2 border-dashed border-gray-300 flex flex-col items-center justify-center text-gray-400 hover:border-primary-400 hover:text-primary-500 transition-colors"
+                      >
+                        <ImagePlus className="w-6 h-6" />
+                        <span className="text-xs mt-1">添加</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => handleFileUpload('before')}
+                      className="w-full py-8 rounded-xl border-2 border-dashed border-gray-300 flex flex-col items-center justify-center text-gray-400 hover:border-primary-400 hover:text-primary-500 transition-colors"
+                    >
+                      <Upload className="w-8 h-8 mb-2" />
+                      <span className="text-sm font-medium">点击上传洗护前照片</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* 上传洗护后照片 */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="font-semibold text-gray-700 text-sm">洗护后照片</h3>
+                    <button
+                      onClick={() => handleFileUpload('after')}
+                      className="text-sm text-primary-600 font-medium flex items-center gap-1 hover:text-primary-700"
+                    >
+                      <ImagePlus className="w-4 h-4" />
+                      上传照片
+                    </button>
+                  </div>
+                  {uploadedAfterPhotos.length > 0 ? (
+                    <div className="grid grid-cols-3 gap-2">
+                      {uploadedAfterPhotos.map((photo, index) => (
+                        <div key={index} className="relative aspect-square rounded-xl overflow-hidden">
+                          <img src={photo} alt={`洗护后 ${index + 1}`} className="w-full h-full object-cover" />
+                          <button
+                            onClick={() => removePhoto('after', index)}
+                            className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                      <button
+                        onClick={() => handleFileUpload('after')}
+                        className="aspect-square rounded-xl border-2 border-dashed border-gray-300 flex flex-col items-center justify-center text-gray-400 hover:border-primary-400 hover:text-primary-500 transition-colors"
+                      >
+                        <ImagePlus className="w-6 h-6" />
+                        <span className="text-xs mt-1">添加</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => handleFileUpload('after')}
+                      className="w-full py-8 rounded-xl border-2 border-dashed border-gray-300 flex flex-col items-center justify-center text-gray-400 hover:border-primary-400 hover:text-primary-500 transition-colors"
+                    >
+                      <Upload className="w-8 h-8 mb-2" />
+                      <span className="text-sm font-medium">点击上传洗护后照片</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* 用品记录输入 */}
+                <div>
+                  <h3 className="font-semibold text-gray-700 text-sm mb-2">使用用品</h3>
+                  <textarea
+                    value={suppliesText}
+                    onChange={(e) => setSuppliesText(e.target.value)}
+                    placeholder={"每行一种用品，格式：用品名 - 备注\n如：防过敏洗护液 - 低敏配方\n护毛素 - 滋润型"}
+                    className="input min-h-[80px] resize-none text-sm"
+                  />
+                </div>
+
+                {/* 宠物状态备注 */}
+                <div>
+                  <h3 className="font-semibold text-gray-700 text-sm mb-2">宠物状态备注</h3>
+                  <textarea
+                    value={petNotes}
+                    onChange={(e) => setPetNotes(e.target.value)}
+                    placeholder="记录宠物洗护过程中的状态..."
+                    className="input min-h-[60px] resize-none text-sm"
+                  />
+                </div>
+
+                <button
+                  onClick={handleComplete}
+                  disabled={actionLoading}
+                  className="w-full btn bg-gradient-to-r from-secondary-400 to-secondary-500 text-white shadow-warm hover:from-secondary-500 hover:to-secondary-600"
+                >
+                  {actionLoading ? (
+                    <><Loader2 className="w-5 h-5 mr-2 animate-spin" />提交中...</>
+                  ) : (
+                    <><Check className="w-5 h-5 mr-2" />完成服务</>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {/* 完成服务按钮（洗护师视角） */}
-        {isGroomer && order.status === 'in_progress' && (
-          <div className="card p-6 mb-6 bg-gradient-to-r from-secondary-50 to-cream-50 animate-slide-up">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-12 h-12 rounded-full bg-secondary-100 flex items-center justify-center">
-                <Check className="w-6 h-6 text-secondary-500" />
-              </div>
-              <div>
-                <h2 className="text-lg font-bold text-gray-800" style={{ fontFamily: 'Nunito, sans-serif' }}>
-                  完成服务
-                </h2>
-                <p className="text-sm text-gray-500">服务完成后点击确认，将自动上传照片和记录</p>
-              </div>
-            </div>
-            <button
-              onClick={handleComplete}
-              disabled={actionLoading}
-              className="w-full btn bg-gradient-to-r from-secondary-400 to-secondary-500 text-white shadow-warm hover:from-secondary-500 hover:to-secondary-600"
-            >
-              {actionLoading ? (
-                <>
-                  <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                  提交中...
-                </>
-              ) : (
-                <>
-                  <Check className="w-5 h-5 mr-2" />
-                  完成服务
-                </>
-              )}
-            </button>
-          </div>
-        )}
-
-        {/* 对比照片区域 */}
+        {/* 对比照片区域（已完成状态展示） */}
         {(order.status === 'completed' || order.status === 'paid') && (order.beforePhotos?.length > 0 || order.afterPhotos?.length > 0) && (
           <div className="card p-6 mb-6 animate-slide-up" style={{ animationDelay: '0.3s' }}>
             <div className="flex items-center gap-2 mb-4">
@@ -537,7 +743,6 @@ export default function OrderDetail() {
               </h2>
             </div>
 
-            {/* 照片标签切换 */}
             <div className="flex gap-2 mb-4">
               <button
                 onClick={() => setActivePhotoTab('before')}
@@ -561,7 +766,6 @@ export default function OrderDetail() {
               </button>
             </div>
 
-            {/* 照片网格 */}
             <div className="grid grid-cols-2 gap-3">
               {(activePhotoTab === 'before' ? order.beforePhotos : order.afterPhotos)?.map((photo, index) => (
                 <div
@@ -576,14 +780,6 @@ export default function OrderDetail() {
                 </div>
               ))}
             </div>
-
-            {/* 上传按钮（洗护师视角） */}
-            {isGroomer && order.status === 'in_progress' && (
-              <button className="w-full mt-4 btn-secondary">
-                <Upload className="w-5 h-5 mr-2" />
-                上传照片
-              </button>
-            )}
           </div>
         )}
 

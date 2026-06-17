@@ -7,7 +7,8 @@ import {
   RefreshCw,
   Calendar,
   PawPrint,
-  ArrowDown
+  ArrowDown,
+  Repeat
 } from 'lucide-react';
 import { api } from '../utils/api';
 import { useAppStore } from '../store/useAppStore';
@@ -250,6 +251,13 @@ export default function OrdersList() {
                       {status.label}
                     </span>
                   </div>
+
+                  {order.recurringId && (
+                    <div className="flex items-center gap-1.5 mt-2 ml-[4.25rem]">
+                      <Repeat className="w-3.5 h-3.5 text-primary-400" />
+                      <span className="text-xs text-primary-500 font-medium">定期预约</span>
+                    </div>
+                  )}
 
                   {/* 中间：服务信息 */}
                   <div className="mt-4 pt-4 border-t border-gray-100">

@@ -8,6 +8,11 @@ import OrdersList from "@/pages/OrdersList";
 import PetsList from "@/pages/PetsList";
 import PetProfile from "@/pages/PetProfile";
 import Profile from "@/pages/Profile";
+import RecurringBookings from "@/pages/RecurringBookings";
+import Favorites from "@/pages/Favorites";
+import Notifications from "@/pages/Notifications";
+import SettingsPage from "@/pages/SettingsPage";
+import HelpCenter from "@/pages/HelpCenter";
 
 export default function App() {
   return (
@@ -23,6 +28,11 @@ export default function App() {
           <Route path="/pets" element={<PetsList />} />
           <Route path="/pets/:id" element={<PetProfile />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/recurring" element={<RecurringBookings />} />
+          <Route path="/favorites" element={<Favorites />} />
+          <Route path="/notifications" element={<Notifications />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/help" element={<HelpCenter />} />
         </Routes>
       </div>
     </Router>
