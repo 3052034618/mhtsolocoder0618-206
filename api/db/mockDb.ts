@@ -281,7 +281,7 @@ function initMockData(): Database {
       frequencyWeeks: 2,
       dayOfWeek: 6,
       timeSlot: '10:00',
-      nextBookingDate: format(addWeeks(today, 1), 'yyyy-MM-dd'),
+      nextBookingDate: format(addWeeks(today, 2), 'yyyy-MM-dd'),
       status: 'active'
     }
   ];

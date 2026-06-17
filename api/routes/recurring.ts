@@ -39,7 +39,8 @@ router.post('/', (req, res) => {
   const db = getDb();
   const id = generateId('recurring');
 
-  const nextDate = startDate || format(addWeeks(new Date(), frequencyWeeks), 'yyyy-MM-dd');
+  const baseDate = startDate ? new Date(startDate) : new Date();
+  const nextDate = format(addWeeks(baseDate, frequencyWeeks), 'yyyy-MM-dd');
 
   const booking = {
     id,
@@ -83,7 +84,24 @@ router.put('/:id', (req, res) => {
   const booking = db.recurringBookings[bookingIndex];
   const updated = { ...booking };
 
-  if (status !== undefined) updated.status = status;
+  if (status !== undefined) {
+    updated.status = status;
+    if (status === 'active') {
+      const today = format(new Date(), 'yyyy-MM-dd');
+      if (updated.nextBookingDate <= today) {
+        const baseDate = new Date(today);
+        const targetDay = updated.dayOfWeek;
+        const currentDay = baseDate.getDay();
+        let diffDays = targetDay - currentDay;
+        if (diffDays < 0) diffDays += 7;
+        baseDate.setDate(baseDate.getDate() + diffDays);
+        if (format(baseDate, 'yyyy-MM-dd') <= today) {
+          baseDate.setDate(baseDate.getDate() + 7);
+        }
+        updated.nextBookingDate = format(baseDate, 'yyyy-MM-dd');
+      }
+    }
+  }
   if (frequencyWeeks !== undefined) updated.frequencyWeeks = frequencyWeeks;
   if (dayOfWeek !== undefined) updated.dayOfWeek = dayOfWeek;
   if (timeSlot !== undefined) updated.timeSlot = timeSlot;

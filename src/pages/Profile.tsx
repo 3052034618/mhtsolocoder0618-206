@@ -63,10 +63,10 @@ export default function Profile() {
   const handleToggleRecurring = async (id: string, currentStatus: string) => {
     try {
       const newStatus = currentStatus === 'active' ? 'paused' : 'active';
-      await api.recurring.update(id, { status: newStatus });
+      const updated = await api.recurring.update(id, { status: newStatus });
       setRecurringBookings(prev =>
         prev.map(item =>
-          item.id === id ? { ...item, status: newStatus as 'active' | 'paused' | 'cancelled' } : item
+          item.id === id ? { ...item, ...updated } : item
         )
       );
     } catch (e) {
@@ -77,8 +77,10 @@ export default function Profile() {
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
     return date.toLocaleDateString('zh-CN', {
+      year: 'numeric',
       month: 'long',
       day: 'numeric',
+      weekday: 'long',
     });
   };
 

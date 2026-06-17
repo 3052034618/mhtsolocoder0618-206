@@ -444,7 +444,7 @@ export default function OrderDetail() {
             </div>
             <div className="flex items-center gap-2 text-sm text-primary-700">
               <Calendar className="w-4 h-4" />
-              <span>下次预约提醒：{recurringInfo.nextBookingDate}</span>
+              <span>下次预约：{new Date(recurringInfo.nextBookingDate).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}</span>
             </div>
           </div>
         )}
@@ -457,7 +457,7 @@ export default function OrderDetail() {
               </div>
               <div>
                 <h3 className="font-bold text-gray-800">定期预约</h3>
-                <p className="text-xs text-gray-500">此订单属于定期预约计划</p>
+                <p className="text-xs text-gray-500">此订单属于定期预约计划，可在个人中心查看详情</p>
               </div>
               <span className="ml-auto chip-primary text-xs">定期</span>
             </div>

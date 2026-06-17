@@ -31,10 +31,10 @@ export default function RecurringPage() {
   const handleToggle = async (id: string, currentStatus: string) => {
     try {
       const newStatus = currentStatus === 'active' ? 'paused' : 'active';
-      await api.recurring.update(id, { status: newStatus });
+      const updated = await api.recurring.update(id, { status: newStatus });
       setBookings(prev =>
         prev.map(item =>
-          item.id === id ? { ...item, status: newStatus as any } : item
+          item.id === id ? { ...item, ...updated } : item
         )
       );
     } catch (e) {
@@ -109,7 +109,7 @@ export default function RecurringPage() {
                 <div className="bg-cream-50 rounded-xl p-4 space-y-2">
                   <div className="flex items-center gap-2 text-sm text-gray-600">
                     <Calendar className="w-4 h-4 text-primary-400" />
-                    <span>下次预约提醒：{booking.nextBookingDate}</span>
+                    <span>下次预约：{new Date(booking.nextBookingDate).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}</span>
                   </div>
                   <div className="flex items-center gap-2 text-sm text-gray-600">
                     <Clock className="w-4 h-4 text-primary-400" />
